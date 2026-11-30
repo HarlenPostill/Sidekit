@@ -9,6 +9,9 @@
     <string name="sk_sidekit_action_delete">Delete</string>
     <string name="sk_sidekit_options_none">No options here</string>
     <string name="sk_sidekit_options_close">Close options</string>
+    <!-- Header overflow button, shown in touch mode on a screen with options. -->
+    <string name="sk_sidekit_header_options">Options</string>
+    <string name="sk_sidekit_header_hide_options">Hide options</string>
     <!-- Sidephone case colours. -->
     <string name="sk_sidekit_colour_lime">Lime</string>
     <string name="sk_sidekit_colour_orange">Orange</string>

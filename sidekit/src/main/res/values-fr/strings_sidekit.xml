@@ -9,6 +9,8 @@
     <string name="sk_sidekit_action_delete">Supprimer</string>
     <string name="sk_sidekit_options_none">Aucune option ici</string>
     <string name="sk_sidekit_options_close">Fermer les options</string>
+    <string name="sk_sidekit_header_options">Options</string>
+    <string name="sk_sidekit_header_hide_options">Masquer les options</string>
     <!-- Sidephone case colours. -->
     <string name="sk_sidekit_colour_lime">Citron vert</string>
     <string name="sk_sidekit_colour_orange">Orange</string>

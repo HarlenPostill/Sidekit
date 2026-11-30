@@ -1,15 +1,16 @@
 package hrln.interactive.sidekit.design.canvas
 
+import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -26,16 +27,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
-import android.view.ViewTreeObserver
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import hrln.interactive.sidekit.design.action.ActionBarHost
 import hrln.interactive.sidekit.design.action.ChromeState
 import hrln.interactive.sidekit.design.action.HeaderHost
 import hrln.interactive.sidekit.design.action.LocalChrome
+import hrln.interactive.sidekit.design.action.LocalHeaderOptionsInset
+import hrln.interactive.sidekit.design.action.headerOptionsInset
 import hrln.interactive.sidekit.design.input.Keypad
 import hrln.interactive.sidekit.design.input.LocalKeypad
 import hrln.interactive.sidekit.design.theme.SidekitTheme
@@ -49,8 +51,7 @@ object SidephoneCanvas {
      * Density that fits the 480 x 640 design inside [widthPx] x [heightPx], so 1.dp in SideKit code
      * is exactly 1 Figma px. On a screen taller than 3:4 the canvas then grows down to fill it.
      */
-    fun density(widthPx: Int, heightPx: Int): Float =
-        minOf(widthPx / WIDTH.toFloat(), heightPx / HEIGHT.toFloat())
+    fun density(widthPx: Int, heightPx: Int): Float = minOf(widthPx / WIDTH.toFloat(), heightPx / HEIGHT.toFloat())
 }
 
 /**
@@ -74,20 +75,27 @@ fun SidekitCanvas(
     modifier: Modifier = Modifier,
     chrome: ChromeState = remember { ChromeState() },
     keypad: Keypad? = null,
-    content: @Composable () -> Unit,
+    content: @Composable () -> Unit
 ) {
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         val scale = SidephoneCanvas.density(constraints.maxWidth, constraints.maxHeight)
         if (constraints.maxWidth - SidephoneCanvas.WIDTH * scale >= 1f) Box(Modifier.fillMaxSize().background(SidekitTheme.colors.dark))
         CompositionLocalProvider(
             LocalDensity provides Density(density = scale, fontScale = 1f),
             LocalChrome provides chrome,
-            LocalKeypad provides keypad,
+            LocalKeypad provides keypad
         ) {
             val hasFocus = revealFocusOnKeys()
+            // The header's Options button is a touch affordance: it follows the window's input
+            // mode, so a keypad press hides it again in the same frame it arrives.
+            val touchMode = rememberTouchMode()
+            // The button's space in the top band, published to the screens: a custom header and a
+            // body drawn in that band reserve it so neither runs under the button, and both get the
+            // width back as soon as a keypad press takes the button away.
+            val optionsInset = headerOptionsInset(touchMode.value, chrome.hasOptions, SidekitTheme.spacing)
             val screenFocus = remember { FocusRequester() }
             Box(
                 modifier = Modifier
@@ -98,21 +106,24 @@ fun SidekitCanvas(
                     .onFocusChanged { hasFocus.value = it.hasFocus }
                     // Screens slide during navigation; keep them inside the panel.
                     .clipToBounds()
-                    .background(SidekitTheme.colors.surfaceA1),
+                    .background(SidekitTheme.colors.surfaceA1)
             ) {
                 // Screens run under the action bar, so D-pad search never finds them above it and
                 // Up from the bar went nowhere. The bar sends Up into this group instead: back to
                 // the item focus left from (lists restore their row too), or the bottom item.
                 Box(Modifier.fillMaxSize().focusRequester(screenFocus).focusRestorer().focusGroup()) {
-                    content()
+                    CompositionLocalProvider(LocalHeaderOptionsInset provides optionsInset) {
+                        content()
+                    }
                 }
                 // Back closes the options bar before it goes back a screen.
                 BackHandler(enabled = chrome.optionsOpen) { chrome.closeOptions() }
                 HeaderHost(
                     state = chrome,
+                    touchMode = touchMode.value,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(start = SidekitTheme.spacing.pagePadding, end = SidekitTheme.spacing.pagePadding, top = SidekitTheme.spacing.pagePadding),
+                        .padding(start = SidekitTheme.spacing.pagePadding, end = SidekitTheme.spacing.pagePadding, top = SidekitTheme.spacing.pagePadding)
                 )
                 ActionBarHost(
                     state = chrome,
@@ -121,11 +132,28 @@ fun SidekitCanvas(
                         .focusProperties { up = screenFocus }
                         .onPreviewKeyEvent(chrome::barKey)
                         .imePadding()
-                        .padding(SidekitTheme.spacing.pagePadding),
+                        .padding(SidekitTheme.spacing.pagePadding)
                 )
             }
         }
     }
+}
+
+/**
+ * Whether the window is in touch mode. Android flips this on the first keypad press and back on
+ * the first touch, before the event is dispatched, so the header's touch-only Options button can
+ * hide and show in the same frame as the input that changed the mode.
+ */
+@Composable
+private fun rememberTouchMode(): MutableState<Boolean> {
+    val view = LocalView.current
+    val touchMode = remember(view) { mutableStateOf(view.isInTouchMode) }
+    DisposableEffect(view) {
+        val listener = ViewTreeObserver.OnTouchModeChangeListener { touchMode.value = it }
+        view.viewTreeObserver.addOnTouchModeChangeListener(listener)
+        onDispose { view.viewTreeObserver.removeOnTouchModeChangeListener(listener) }
+    }
+    return touchMode
 }
 
 /**

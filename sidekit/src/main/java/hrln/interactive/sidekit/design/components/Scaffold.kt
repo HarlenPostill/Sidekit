@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import hrln.interactive.sidekit.design.action.HeaderSpec
+import hrln.interactive.sidekit.design.action.LocalHeaderOptionsInset
 import hrln.interactive.sidekit.design.action.PublishChrome
 import hrln.interactive.sidekit.design.action.SideAction
 import hrln.interactive.sidekit.design.motion.BodyEntrance
@@ -44,14 +45,14 @@ import hrln.interactive.sidekit.design.theme.SidekitTheme
 fun SidekitHeader(
     title: String,
     modifier: Modifier = Modifier,
-    textAlign: TextAlign = TextAlign.Start,
+    textAlign: TextAlign = TextAlign.Start
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(SidekitTheme.spacing.headerHeight)
             .padding(horizontal = SidekitTheme.spacing.itemPadding)
-            .padding(top = SidekitTheme.spacing.headerPaddingTop),
+            .padding(top = SidekitTheme.spacing.headerPaddingTop)
     ) {
         SidekitText(
             text = title,
@@ -59,7 +60,7 @@ fun SidekitHeader(
                 .fillMaxWidth()
                 .semantics { heading() },
             style = SidekitTheme.typography.title,
-            textAlign = textAlign,
+            textAlign = textAlign
         )
     }
 }
@@ -91,7 +92,7 @@ fun SidekitScaffold(
     header: (@Composable () -> Unit)? = null,
     trailingAction: SideAction? = null,
     focusParking: FocusRequester? = null,
-    content: @Composable (PaddingValues) -> Unit,
+    content: @Composable (PaddingValues) -> Unit
 ) {
     val spacing = SidekitTheme.spacing
     val spec = if (header == null && title != null) HeaderSpec(title, titleAlign, titleModifier) else null
@@ -107,10 +108,13 @@ fun SidekitScaffold(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = spacing.pagePadding, end = spacing.pagePadding, top = spacing.pagePadding),
+                .padding(start = spacing.pagePadding, end = spacing.pagePadding, top = spacing.pagePadding)
         ) {
             when {
-                header != null -> header()
+                // The button is drawn above the screens, so the band's content has to leave its
+                // corner free. Zero on a keypad screen, where there is no button to avoid.
+                header != null -> Box(Modifier.fillMaxWidth().padding(end = LocalHeaderOptionsInset.current)) { header() }
+
                 title != null -> Spacer(Modifier.height(spacing.headerHeight))
             }
             Box(
@@ -125,15 +129,17 @@ fun SidekitScaffold(
                             translationY = (1f - p) * rise.toPx()
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
-                    },
+                    }
             ) {
                 val bottom = if (actions.isNotEmpty()) spacing.actionBarHeight + spacing.pageGap + spacing.pagePadding else spacing.pagePadding
                 // Only parked on purpose (requestFocus), never landed on by the D-pad.
-                if (focusParking != null) Box(
-                    Modifier
-                        .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) cancelFocusChange() } }
-                        .focusGroup(),
-                ) { Box(Modifier.focusRequester(focusParking).focusable().clearAndSetSemantics {}) }
+                if (focusParking != null) {
+                    Box(
+                        Modifier
+                            .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) cancelFocusChange() } }
+                            .focusGroup()
+                    ) { Box(Modifier.focusRequester(focusParking).focusable().clearAndSetSemantics {}) }
+                }
                 CompositionLocalProvider(LocalBodyEntrance provides entrance) {
                     content(PaddingValues(bottom = bottom))
                 }
