@@ -17,9 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import hrln.interactive.sidekit.design.motion.BodyEntrance
 import hrln.interactive.sidekit.design.motion.LocalBodyEntrance
@@ -88,7 +88,7 @@ fun SidekitList(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
-    content: LazyListScope.() -> Unit,
+    content: LazyListScope.() -> Unit
 ) {
     // Rows stagger their own entrance (see listFade), so the body shouldn't also fade as a block.
     LocalBodyEntrance.current?.listDriven = true
@@ -98,7 +98,7 @@ fun SidekitList(
         with(density) {
             FocusBand(
                 top = contentPadding.calculateTopPadding().toPx(),
-                pitch = (spacing.itemHeight + spacing.itemOuterGap).toPx(),
+                rowGap = spacing.itemOuterGap.toPx()
             )
         }
     }
@@ -109,23 +109,31 @@ fun SidekitList(
             state = state,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(spacing.itemOuterGap),
-            content = content,
+            content = content
         )
     }
 }
 
 /**
- * Where D-pad focus scrolls a list to: the focused row is kept in the top two slots under the
- * title, where the list fade is lightest and the action bar is far away. Moving down a long list
- * scrolls it a row at a time, like a wheel menu.
+ * Where D-pad focus scrolls a list to: the focused row is kept in the second slot under the title,
+ * so the row before it stays on screen in either direction. Moving through a long list scrolls it
+ * a row at a time both ways, like a wheel menu.
+ *
+ * The row above is the point of the slot rather than a side effect of moving down: a focused row
+ * that sits flush under the title has no context over it, and a list that only scrolls on the way
+ * down keeps the cursor pinned at the very top edge after the user turns around. The first row of
+ * a list cannot have anything above it; the scroll is clamped at the start, so it still sits flush.
+ *
+ * The slot is one item deep, measured from the item being brought into view rather than from the
+ * `itemHeight` token: a list whose rows are shorter or taller than the token (an app that sizes
+ * its own rows) still lands the row above flush with the top edge. Taking the token instead left
+ * the difference between the token and the real row as a sliver of the previous row under the
+ * title: 4 dp for a 97 dp row, 26 dp for a 78 dp one.
  */
-private class FocusBand(private val top: Float, private val pitch: Float) : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val bandEnd = top + pitch
-        return when {
-            offset < top -> offset - top
-            offset > bandEnd -> offset - bandEnd
-            else -> 0f
-        }
-    }
+internal class FocusBand(
+    private val top: Float,
+    /** Between rows; the slot below the title is one item plus this gap down. */
+    private val rowGap: Float
+) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - (top + size + rowGap)
 }
